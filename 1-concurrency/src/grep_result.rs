@@ -1,4 +1,8 @@
-use std::{path::PathBuf, ops::Range, fmt::{Display, Formatter}};
+use std::{
+    fmt::{Display, Formatter},
+    ops::Range,
+    path::PathBuf,
+};
 
 /// This structure represents the matches that the tool found in **a single file**.
 /// It implements `Display`, so it can be pretty-printed.
@@ -22,7 +26,7 @@ pub struct GrepResult {
 
 impl Display for GrepResult {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        const MAX_CONTEXT: usize= 70;
+        const MAX_CONTEXT: usize = 70;
 
         if self.ranges.is_empty() {
             return Ok(());
