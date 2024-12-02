@@ -10,7 +10,7 @@ pub fn raytracer_benchmark(c: &mut Criterion) {
                 .run()
                 .unwrap();
         })
-    });
+    }); //benchmark
 }
 
 

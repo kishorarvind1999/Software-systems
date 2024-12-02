@@ -36,7 +36,7 @@ impl RayTracer for MSTracer {
             stdout().flush().unwrap();
         }
 
-        out = out / self.samples_per_pixel as f64;
+        out = out / self.samples_per_pixel as f64; //moved outside of loop
 
         out
     }
