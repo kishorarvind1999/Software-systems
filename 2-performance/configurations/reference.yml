@@ -24,9 +24,9 @@ camera:
     y: 0.0
     z: -1.0
   # The width of the image to be generated
-  width: 10
+  width: 500
   # The height of the image to be generated
-  height: 10
+  height: 500
   # The field of view of the camera
   fov: 60.0
 
