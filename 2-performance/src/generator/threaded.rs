@@ -4,7 +4,7 @@ use crate::util::outputbuffer::OutputBuffer;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use log::info;
+//use log::info;
 
 #[derive(Debug)]
 pub struct ThreadedGenerator {
@@ -52,7 +52,7 @@ impl Generator for ThreadedGenerator {
                             guard.set_at(x, y, callback(x, y));
                         }
 
-                        info!("Finished row {}", y);
+                        //info!("Finished row {}", y); //change - removed logging
                     }
                 });
             }

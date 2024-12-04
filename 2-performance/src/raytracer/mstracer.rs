@@ -33,7 +33,7 @@ impl RayTracer for MSTracer {
             //out += shader.shade(ray, datastructure.clone()) / self.samples_per_pixel as f64;
             out += shader.shade(ray, datastructure.clone());
 
-            print!("\r{x}, {y} ");
+            print!("\r{x}, {y} "); //change - removed logging
             stdout().flush().unwrap();
         }
         out = out / self.samples_per_pixel as f64; //change - moved division outside of loop
