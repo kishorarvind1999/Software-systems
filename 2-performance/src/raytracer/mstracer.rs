@@ -30,11 +30,13 @@ impl RayTracer for MSTracer {
         let mut out = Vector::repeated(0f64);
         for _ in 0..self.samples_per_pixel {
             let ray = camera.generate_ray(x as f64, y as f64);
-            out += shader.shade(ray, datastructure.clone()) / self.samples_per_pixel as f64;
+            //out += shader.shade(ray, datastructure.clone()) / self.samples_per_pixel as f64;
+            out += shader.shade(ray, datastructure.clone());
 
-            print!("\r{x}, {y} ");
+            //print!("\r{x}, {y} "); //change - removed logging
             stdout().flush().unwrap();
         }
+        out = out / self.samples_per_pixel as f64; //change - moved division outside of loop
 
         out
     }

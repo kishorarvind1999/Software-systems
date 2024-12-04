@@ -4,7 +4,7 @@ use crate::util::outputbuffer::OutputBuffer;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use log::info;
+//use log::info;
 
 #[derive(Debug)]
 pub struct ThreadedGenerator {
@@ -45,13 +45,14 @@ impl Generator for ThreadedGenerator {
                         if y >= camera.height {
                             continue;
                         }
-
+                        //change - locking only once per row
+                        let mut guard = local_output.lock().unwrap();
                         for x in 0..camera.width {
-                            let mut guard = local_output.lock().unwrap();
+                            //let mut guard = local_output.lock().unwrap();
                             guard.set_at(x, y, callback(x, y));
                         }
 
-                        info!("Finished row {}", y);
+                        //info!("Finished row {}", y); //change - removed logging
                     }
                 });
             }

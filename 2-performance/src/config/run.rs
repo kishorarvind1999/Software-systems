@@ -49,7 +49,7 @@ impl Config {
             self.camera.fov,
         );
 
-        dbg!(&renderer);
+        //dbg!(&renderer); //change - removed logging
 
         renderer
             .render(&camera)
