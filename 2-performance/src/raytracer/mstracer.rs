@@ -36,7 +36,12 @@ impl RayTracer for MSTracer {
             //print!("\r{x}, {y} "); //change - removed logging
             stdout().flush().unwrap();
         }
+<<<<<<< Updated upstream
         out = out / self.samples_per_pixel as f64; //change - moved division outside of loop
+=======
+
+        out = out / self.samples_per_pixel as f64; //moved outside of loop
+>>>>>>> Stashed changes
 
         out
     }

@@ -37,7 +37,8 @@ fn main() -> ! {
     let mut uart = Uart::new(dp.UART0);
 
     // and write something to be received by the runner
-    writeln!(&mut uart, "Hello, World!").unwrap();
+    writeln!(&mut uart, "Hello, World!0000000000000000000000000").unwrap();
+    writeln!(&mut uart, "what up!!").unwrap();
 
     // while true, see if we received new bytes (you should make it so
     // uart receives trigger an interrupt which push to some kind of
