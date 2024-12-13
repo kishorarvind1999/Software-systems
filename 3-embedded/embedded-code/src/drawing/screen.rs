@@ -1,3 +1,4 @@
+use cortex_m_semihosting::hprintln;
 use crate::drawing::brightness::Brightness;
 use crate::drawing::font::Character;
 use tudelft_lm3s6965_pac::{GPIO_PORTC, SSI0};
@@ -118,6 +119,18 @@ impl<'p> Screen<'p> {
             for y in 0..Self::HEIGHT as usize {
                 self.write_ssi(pix as u16);
                 self.fb[y][x] = pix;
+            }
+        }
+    }
+
+    pub fn draw_character(&mut self, x: u8, y: u8, character: Character) {
+        for i in 0..16 {
+            for j in 0..8 {
+                if character[i][j] == true {
+                    self.draw_pixel(j as u8 + y, i as u8 + x, Brightness::BLACK);
+                } else {
+                    self.draw_pixel(j as u8 + y, i as u8 + x, Brightness::WHITE);
+                }
             }
         }
     }

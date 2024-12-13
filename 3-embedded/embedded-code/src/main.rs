@@ -9,10 +9,10 @@ use core::arch::asm;
 use core::fmt::Write;
 use cortex_m_semihosting::{hprint, hprintln};
 use drawing::brightness::Brightness;
-use drawing::font::ZERO;
 use drawing::screen::Screen;
 use rt::entry;
 use tudelft_lm3s6965_pac::Peripherals;
+use crate::drawing::font::{NUMBERS, LETTERS};
 
 mod drawing;
 mod exceptions;
@@ -32,13 +32,19 @@ fn main() -> ! {
     // initialize the screen for drawing
     let mut screen = Screen::new(&mut dp.SSI0, &mut dp.GPIO_PORTC);
     screen.clear(Brightness::WHITE);
+    screen.draw_character(30, 55 ,NUMBERS[6]);
+    screen.draw_character(30, 65 ,NUMBERS[9]);
+    screen.draw_character(10, 40, LETTERS[1]);
+    screen.draw_character(10, 50, LETTERS[2]);
+    screen.draw_character(10, 60, LETTERS[3]);
+    screen.draw_character(10, 70, LETTERS[4]);
+    screen.draw_character(10, 80, LETTERS[1]);
 
     // initialize the UART.
     let mut uart = Uart::new(dp.UART0);
 
     // and write something to be received by the runner
-    writeln!(&mut uart, "Hello, World!0000000000000000000000000").unwrap();
-    writeln!(&mut uart, "what up!!").unwrap();
+    writeln!(&mut uart, "Hello, World!").unwrap();
 
     // while true, see if we received new bytes (you should make it so
     // uart receives trigger an interrupt which push to some kind of
