@@ -1,12 +1,13 @@
 use cortex_m_semihosting::hprintln;
 use crate::drawing::brightness::Brightness;
-use crate::drawing::font::Character;
+use crate::drawing::font::{Character, LETTERS, NUMBERS};
 use tudelft_lm3s6965_pac::{GPIO_PORTC, SSI0};
 
 pub struct Screen<'p> {
     ssi: &'p mut SSI0,
     gpio: &'p mut GPIO_PORTC,
     fb: [[u8; (Screen::WIDTH / 2) as usize]; Screen::HEIGHT as usize],
+    pub steps: u32,
 }
 
 impl<'p> Screen<'p> {
@@ -49,6 +50,7 @@ impl<'p> Screen<'p> {
             ssi,
             gpio,
             fb: [[0; (Self::WIDTH / 2) as usize]; Self::HEIGHT as usize],
+            steps: 0,
         }
     }
 
@@ -131,6 +133,50 @@ impl<'p> Screen<'p> {
                 } else {
                     self.draw_pixel(j as u8 + y, i as u8 + x, Brightness::WHITE);
                 }
+            }
+        }
+    }
+
+    pub fn increment_steps(&mut self) {
+        self.steps += 1;
+        self.draw_steps();
+    }
+
+    pub fn draw_steps(&mut self) {
+        assert!(self.steps < 100000, "Max steps exceeded");
+        self.clear(Brightness::WHITE);
+
+        //draw 'STEPS' in a fixed position
+        self.draw_character(10, 40, LETTERS[1]);
+        self.draw_character(10, 50, LETTERS[2]);
+        self.draw_character(10, 60, LETTERS[3]);
+        self.draw_character(10, 70, LETTERS[4]);
+        self.draw_character(10, 80, LETTERS[1]);
+
+        let mut count = self.steps;
+        let mut digits = [0; 5];
+        let mut digit_count = 0;
+
+        if count == 0 {
+            self.draw_character(30, 60, NUMBERS[0]);
+        }
+        else {
+            while count > 0 {
+                digits[digit_count] = count%10;
+                count /= 10;
+                digit_count += 1;
+            }
+            let mut y_pos = 40;
+            match digit_count {
+                1 => y_pos = 60,
+                2 => y_pos = 55,
+                3 => y_pos = 50,
+                4 => y_pos = 45,
+                _ => y_pos = 40,
+            }
+            for i in &mut (0..digit_count).rev() {
+                self.draw_character(30, y_pos, NUMBERS[digits[i] as usize]);
+                y_pos += 10;
             }
         }
     }

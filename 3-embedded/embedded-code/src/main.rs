@@ -31,14 +31,9 @@ fn main() -> ! {
 
     // initialize the screen for drawing
     let mut screen = Screen::new(&mut dp.SSI0, &mut dp.GPIO_PORTC);
-    screen.clear(Brightness::WHITE);
-    screen.draw_character(30, 55 ,NUMBERS[6]);
-    screen.draw_character(30, 65 ,NUMBERS[9]);
-    screen.draw_character(10, 40, LETTERS[1]);
-    screen.draw_character(10, 50, LETTERS[2]);
-    screen.draw_character(10, 60, LETTERS[3]);
-    screen.draw_character(10, 70, LETTERS[4]);
-    screen.draw_character(10, 80, LETTERS[1]);
+    screen.steps = 54127;
+    screen.draw_steps();
+    screen.increment_steps();
 
     // initialize the UART.
     let mut uart = Uart::new(dp.UART0);
