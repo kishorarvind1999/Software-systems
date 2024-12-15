@@ -12,7 +12,7 @@ use drawing::brightness::Brightness;
 use drawing::screen::Screen;
 use rt::entry;
 use tudelft_lm3s6965_pac::Peripherals;
-use crate::drawing::font::{NUMBERS, LETTERS};
+use crate::uart::State;
 
 mod drawing;
 mod exceptions;
@@ -39,14 +39,14 @@ fn main() -> ! {
     let mut uart = Uart::new(dp.UART0);
 
     // and write something to be received by the runner
-    writeln!(&mut uart, "Hello, World!").unwrap();
+    //writeln!(&mut uart, "Hello, World!").unwrap();
 
     // while true, see if we received new bytes (you should make it so
     // uart receives trigger an interrupt which push to some kind of
     // buffer so this read operation works)
     loop {
         while let Some(i) = uart.read() {
-            hprint!("0x{:x}", i);
+            hprint!("{}", i);
         }
 
         // wait for interrupts, before looping again to save cycles.

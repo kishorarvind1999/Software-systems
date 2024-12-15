@@ -1,18 +1,25 @@
-use core::marker::PhantomData;
+use core::cell::UnsafeCell;
+use core::sync::atomic::{AtomicBool, Ordering};
 
 pub struct Mutex<T> {
-    // TODO: remove this field. It's so it compiles.
-    phantom: PhantomData<T>,
+    lock: AtomicBool,
+    data: UnsafeCell<T>,
 }
 
+unsafe impl<T> Sync for Mutex<T> {}
+
 impl<T> Mutex<T> {
-    // make a new mutex
     pub fn new(data: T) -> Self {
-        todo!()
+        Self {
+            lock: AtomicBool::new(false),
+            data: UnsafeCell::new(data),
+        }
     }
 
-    // "locks" the mutex, and runs v as a critical section
     pub fn update<U>(&self, v: impl FnOnce(&mut T) -> U) -> U {
-        todo!()
+        while self.lock.compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed).is_err() {}
+        let result = v(unsafe { &mut *self.data.get() });
+        self.lock.store(false, Ordering::Release);
+        result
     }
 }
