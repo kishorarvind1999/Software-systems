@@ -1,9 +1,9 @@
+use crate::mutex::Mutex;
 use core::fmt::Write;
 use cortex_m_semihosting::hprintln;
+use serde::{Deserialize, Serialize};
 use tudelft_lm3s6965_pac::interrupt;
 use tudelft_lm3s6965_pac::UART0;
-use serde::{Deserialize, Serialize};
-use crate::mutex::Mutex;
 
 // Static buffer for UART interrupts
 //static BUFFER: Mutex<[u8; 128]> = Mutex::new([0; 128]);
@@ -58,7 +58,7 @@ enum Message {
 }
 
 pub struct Uart {
-    uart: UART0
+    uart: UART0,
 }
 
 impl Uart {
@@ -68,13 +68,21 @@ impl Uart {
 
         // Set baud rate (example: 115200 baud with 16 MHz clock)
         uart.ibrd.write(|w| unsafe { w.uart_ibrd_divint().bits(8) }); // Integer part of the divisor
-        uart.fbrd.write(|w| unsafe { w.uart_fbrd_divfrac().bits(44) }); // Fractional part of the divisor
+        uart.fbrd
+            .write(|w| unsafe { w.uart_fbrd_divfrac().bits(44) }); // Fractional part of the divisor
 
         // Configure line control: 8N1 (8 data bits, no parity, 1 stop bit)
         uart.lcrh.write(|w| w.uart_lcrh_fen().set_bit());
 
         // Enable UART, TX, and RX
-        uart.ctl.modify(|_, w| w.uart_ctl_uarten().set_bit().uart_ctl_rxe().set_bit().uart_ctl_txe().set_bit());
+        uart.ctl.modify(|_, w| {
+            w.uart_ctl_uarten()
+                .set_bit()
+                .uart_ctl_rxe()
+                .set_bit()
+                .uart_ctl_txe()
+                .set_bit()
+        });
         uart.im.write(|w| w.uart_im_rxim().set_bit());
 
         unsafe {
@@ -117,7 +125,6 @@ unsafe fn UART0() {
     hprintln!("Interrupt has been triggered");
     uart.icr.write(|w| w.uart_icr_rxic().set_bit());
 }
-
 
 /*
 #[interrupt]

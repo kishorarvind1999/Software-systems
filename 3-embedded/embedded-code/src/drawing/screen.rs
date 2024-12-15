@@ -1,6 +1,6 @@
-use cortex_m_semihosting::hprintln;
 use crate::drawing::brightness::Brightness;
 use crate::drawing::font::{Character, LETTERS, NUMBERS};
+use cortex_m_semihosting::hprintln;
 use tudelft_lm3s6965_pac::{GPIO_PORTC, SSI0};
 
 pub struct Screen<'p> {
@@ -159,10 +159,9 @@ impl<'p> Screen<'p> {
 
         if count == 0 {
             self.draw_character(30, 60, NUMBERS[0]);
-        }
-        else {
+        } else {
             while count > 0 {
-                digits[digit_count] = count%10;
+                digits[digit_count] = count % 10;
                 count /= 10;
                 digit_count += 1;
             }

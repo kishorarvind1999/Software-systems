@@ -1,6 +1,6 @@
 use std::env::args;
 use std::io;
-use std::io::{stdout, Read, Write, stdin};
+use std::io::{stdin, stdout, Read, Write};
 use std::time::Duration;
 //use serde::__private::de::Content::String;
 use serde::de::Unexpected::Option;

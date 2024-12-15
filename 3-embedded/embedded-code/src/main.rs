@@ -4,6 +4,7 @@
 extern crate cortex_m_rt as rt;
 extern crate tudelft_lm3s6965_pac as _;
 
+use crate::uart::State;
 use crate::uart::Uart;
 use core::arch::asm;
 use core::fmt::Write;
@@ -12,7 +13,6 @@ use drawing::brightness::Brightness;
 use drawing::screen::Screen;
 use rt::entry;
 use tudelft_lm3s6965_pac::Peripherals;
-use crate::uart::State;
 
 mod drawing;
 mod exceptions;
@@ -46,7 +46,7 @@ fn main() -> ! {
     // buffer so this read operation works)
     loop {
         while let Some(i) = uart.read() {
-            hprint!("{}", i);
+            hprintln!("Received: {}", i);
         }
 
         // wait for interrupts, before looping again to save cycles.

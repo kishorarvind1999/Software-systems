@@ -289,27 +289,6 @@ pub const P: Character = [
     [true, true, false, false, false, false, false, false],
 ];
 
+pub const NUMBERS: [Character; 10] = [ZERO, ONE, TWO, THREE, FOUR, FIVE, SIX, SEVEN, EIGHT, NINE];
 
-
-
-
-pub const NUMBERS: [Character; 10] = [
-    ZERO,
-    ONE,
-    TWO,
-    THREE,
-    FOUR,
-    FIVE,
-    SIX,
-    SEVEN,
-    EIGHT,
-    NINE,
-];
-
-pub const LETTERS: [Character; 5] = [
-    A,
-    S,
-    T,
-    E,
-    P,
-];
+pub const LETTERS: [Character; 5] = [A, S, T, E, P];

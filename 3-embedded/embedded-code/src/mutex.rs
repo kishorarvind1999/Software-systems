@@ -17,7 +17,11 @@ impl<T> Mutex<T> {
     }
 
     pub fn update<U>(&self, v: impl FnOnce(&mut T) -> U) -> U {
-        while self.lock.compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed).is_err() {}
+        while self
+            .lock
+            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+            .is_err()
+        {}
         let result = v(unsafe { &mut *self.data.get() });
         self.lock.store(false, Ordering::Release);
         result
