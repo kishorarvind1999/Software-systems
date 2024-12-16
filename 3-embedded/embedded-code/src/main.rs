@@ -14,6 +14,7 @@ use drawing::brightness::Brightness;
 use drawing::screen::Screen;
 use rt::entry;
 use tudelft_lm3s6965_pac::Peripherals;
+use serde::{Serialize, Deserialize};
 
 mod drawing;
 mod exceptions;
