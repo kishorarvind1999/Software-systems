@@ -43,7 +43,7 @@ struct MessageWithChecksum {
     checksum: u8,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 enum Message {
     UpdateLocation { dx: f32, dy: f32 },
     RecordStep,
@@ -131,11 +131,9 @@ unsafe fn UART0() {
             WRITE_IDX += 1;
 
             if received_byte == b'\n' {
-                if let Ok(message) = core::str::from_utf8(&RX_BUFFER[..WRITE_IDX - 1]) {
-                    hprintln!("Received message: {}", message);
-                } else {
-                    hprintln!("Invalid UTF-8 message");
-                }
+                let deserialized: Message = postcard::from_bytes(&RX_BUFFER[..WRITE_IDX - 1])
+                    .expect("Deserialization failed");
+                hprintln!("Deserialized message: {:?}", deserialized);
                 WRITE_IDX = 0;
             }
         } else {
@@ -143,7 +141,6 @@ unsafe fn UART0() {
             WRITE_IDX = 0;
         }
     }
-
 
     uart.icr.write(|w| w.uart_icr_rxic().set_bit());
 }

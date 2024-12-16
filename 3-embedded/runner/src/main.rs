@@ -3,12 +3,16 @@ use std::io;
 use std::io::{stdin, stdout, Read, Write};
 use std::time::Duration;
 //use serde::__private::de::Content::String;
+use heapless::Vec;
+use postcard::to_stdvec;
 use serde::de::Unexpected::Option;
 use serde::{Deserialize, Serialize};
 use serde_json;
 use std::string::String;
 
 use tudelft_arm_qemu_runner::Runner;
+
+const BUFFER_SIZE: usize = 1024;
 
 struct State {
     dx: f32,
@@ -22,20 +26,21 @@ fn main() -> color_eyre::Result<()> {
 
     let binary = args().nth(1).unwrap();
     let mut runner: Runner = Runner::new(&binary, false)?;
+    let mut buf = [0u8; 1024];
 
-    let message = Message::ChangePage { page: 0 };
+    let message = Message::UpdateLocation { dx: 0.0, dy: 5.3 };
 
-    // Serialize the message into a fixed-size buffer
-    let serialized = serde_json::to_string(&message).unwrap();
-    println!("{:?}", serialized);
-    let s_bytes = serialized.as_bytes();
+    //let serialized = serde_json::to_string(&message).unwrap();
+    //let s_bytes = serialized.as_bytes();
+
+    let serialized: std::vec::Vec<u8> = to_stdvec(&message).unwrap();
+    println!("Serialized message: {:?}", serialized.as_slice());
 
     // let duration = Duration::from_secs(5);
     // runner.stream.set_read_timeout(Some(duration))?;
     //println!("{:?}", runner.stream.read_timeout());
 
     // receive up to 4 bytes
-    let mut buf = [0u8; 4];
     let mut i = 0;
     loop {
         // let num_received = runner.stream.read(&mut buf)?;
@@ -46,7 +51,6 @@ fn main() -> color_eyre::Result<()> {
         // // flush to show what's printed without having to print a newline
         // stdout().lock().flush()?;
 
-
         let mut input = String::new();
         stdout().flush()?;
         stdin().read_line(&mut input)?;
@@ -54,12 +58,11 @@ fn main() -> color_eyre::Result<()> {
 
         println!("Sending {:?} to board", input);
 
-        runner.write(input).expect("write failed");
-        runner.write(s_bytes).expect("write failed");
+        //runner.write(input).expect("write failed");
+        runner.write(serialized.as_slice()).expect("write failed");
         runner.write(&[10]).expect("write failed");
     }
 }
-
 
 #[derive(Serialize, Deserialize)]
 enum Message {

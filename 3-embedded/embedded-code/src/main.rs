@@ -13,8 +13,8 @@ use cortex_m_semihosting::{hprint, hprintln};
 use drawing::brightness::Brightness;
 use drawing::screen::Screen;
 use rt::entry;
+use serde::{Deserialize, Serialize};
 use tudelft_lm3s6965_pac::Peripherals;
-use serde::{Serialize, Deserialize};
 
 mod drawing;
 mod exceptions;
