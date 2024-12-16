@@ -5,11 +5,7 @@ use serde::{Deserialize, Serialize};
 use tudelft_lm3s6965_pac::interrupt;
 use tudelft_lm3s6965_pac::UART0;
 
-// Static buffer for UART interrupts
-//static BUFFER: Mutex<[u8; 128]> = Mutex::new([0; 128]);
-static mut WRITE_IDX: usize = 0;
-static mut READ_IDX: usize = 0;
-//static STATE: Mutex<State> = Mutex::new(State::new());
+const BUFFER_SIZE: usize = 1024;
 
 pub(crate) struct State {
     dx: f32,
@@ -123,6 +119,32 @@ impl Write for Uart {
 unsafe fn UART0() {
     let uart = &*UART0::ptr();
     hprintln!("Interrupt has been triggered");
+
+    static mut RX_BUFFER: [u8; BUFFER_SIZE] = [0; BUFFER_SIZE];
+    static mut WRITE_IDX: usize = 0;
+
+    while !uart.fr.read().uart_fr_rxfe().bit_is_set() {
+        let received_byte = uart.dr.read().bits() as u8;
+
+        if WRITE_IDX < RX_BUFFER.len() {
+            RX_BUFFER[WRITE_IDX] = received_byte;
+            WRITE_IDX += 1;
+
+            if received_byte == b'\n' {
+                if let Ok(message) = core::str::from_utf8(&RX_BUFFER[..WRITE_IDX - 1]) {
+                    hprintln!("Received message: {}", message);
+                } else {
+                    hprintln!("Invalid UTF-8 message");
+                }
+                WRITE_IDX = 0;
+            }
+        } else {
+            hprintln!("Buffer overflow, clearing buffer");
+            WRITE_IDX = 0;
+        }
+    }
+
+
     uart.icr.write(|w| w.uart_icr_rxic().set_bit());
 }
 

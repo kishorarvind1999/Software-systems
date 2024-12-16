@@ -30,9 +30,6 @@ fn main() -> color_eyre::Result<()> {
     println!("{:?}", serialized);
     let s_bytes = serialized.as_bytes();
 
-
-    runner.write(s_bytes).expect("write failed");
-
     // let duration = Duration::from_secs(5);
     // runner.stream.set_read_timeout(Some(duration))?;
     //println!("{:?}", runner.stream.read_timeout());
@@ -53,11 +50,13 @@ fn main() -> color_eyre::Result<()> {
         let mut input = String::new();
         stdout().flush()?;
         stdin().read_line(&mut input)?;
-        let input = input.trim().as_bytes();
+        let input = input.as_bytes();
 
         println!("Sending {:?} to board", input);
 
         runner.write(input).expect("write failed");
+        runner.write(s_bytes).expect("write failed");
+        runner.write(&[10]).expect("write failed");
     }
 }
 
