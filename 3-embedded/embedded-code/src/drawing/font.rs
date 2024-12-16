@@ -289,6 +289,25 @@ pub const P: Character = [
     [true, true, false, false, false, false, false, false],
 ];
 
+pub const M: Character = [
+    [true, true, true, false, false, true, true, true],
+    [true, true, true, false, false, true, true, true],
+    [true, true, true, true, true, true, true, true],
+    [true, true, true, true, true, true, true, true],
+    [true, true, false, true, true, false, true, true],
+    [true, true, false, false, false, false, true, true],
+    [true, true, false, false, false, false, true, true],
+    [true, true, false, false, false, false, true, true],
+    [true, true, false, false, false, false, true, true],
+    [true, true, false, false, false, false, true, true],
+    [true, true, false, false, false, false, true, true],
+    [true, true, false, false, false, false, true, true],
+    [true, true, false, false, false, false, true, true],
+    [true, true, false, false, false, false, true, true],
+    [true, true, false, false, false, false, true, true],
+    [true, true, false, false, false, false, true, true],
+];
+
 pub const NUMBERS: [Character; 10] = [ZERO, ONE, TWO, THREE, FOUR, FIVE, SIX, SEVEN, EIGHT, NINE];
 
-pub const LETTERS: [Character; 5] = [A, S, T, E, P];
+pub const LETTERS: [Character; 6] = [A, S, T, E, P, M];

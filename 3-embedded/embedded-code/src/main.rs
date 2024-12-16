@@ -4,6 +4,7 @@
 extern crate cortex_m_rt as rt;
 extern crate tudelft_lm3s6965_pac as _;
 
+use crate::drawing::font::LETTERS;
 use crate::uart::State;
 use crate::uart::Uart;
 use core::arch::asm;
@@ -32,8 +33,8 @@ fn main() -> ! {
     // initialize the screen for drawing
     let mut screen = Screen::new(&mut dp.SSI0, &mut dp.GPIO_PORTC);
     screen.steps = 54127;
-    screen.draw_steps();
-    screen.increment_steps();
+    screen.draw_map();
+    screen.change_pos(89, 9);
 
     // initialize the UART.
     let mut uart = Uart::new(dp.UART0);
@@ -47,6 +48,7 @@ fn main() -> ! {
     loop {
         while let Some(i) = uart.read() {
             hprintln!("Received: {}", i);
+            screen.increment_steps();
         }
 
         // wait for interrupts, before looping again to save cycles.
