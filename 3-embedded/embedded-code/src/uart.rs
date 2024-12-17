@@ -1,10 +1,11 @@
+use crate::drawing::font::S;
 use crate::mutex::Mutex;
 use core::fmt::Write;
 use cortex_m_semihosting::hprintln;
+use postcard::from_bytes;
 use serde::{Deserialize, Serialize};
 use tudelft_lm3s6965_pac::interrupt;
 use tudelft_lm3s6965_pac::UART0;
-use postcard::from_bytes;
 
 const BUFFER_SIZE: usize = 1024;
 
@@ -48,29 +49,32 @@ struct MessageWithChecksum {
 pub enum Message {
     UpdateLocation { dx: u8, dy: u8 },
     RecordStep,
-    ChangePage { page: u8 },
+    ChangePage,
     QuerySteps,
     ResetState,
     Help,
 }
-
 
 fn calculate_checksum(data: &[u8]) -> u8 {
     data.iter().fold(0, |acc, &x| acc.wrapping_add(x))
 }
 
 fn verify_checksum(data: &[u8], checksum: u8) -> bool {
+    hprintln!("Expected checksum: {}", checksum);
+    hprintln!("Calculated checksum: {}", calculate_checksum(data));
     calculate_checksum(data) == checksum
 }
 
 // Static initializations replaced with Option + lazy initialization
 static mut RX_BUFFER: Option<Mutex<[u8; BUFFER_SIZE]>> = None;
 static mut WRITE_IDX: Option<Mutex<usize>> = None;
+static mut READ_IDX: Option<Mutex<usize>> = None;
 
 fn initialize_statics() {
     unsafe {
         RX_BUFFER = Some(Mutex::new([0; BUFFER_SIZE]));
         WRITE_IDX = Some(Mutex::new(0));
+        READ_IDX = Some(Mutex::new(0));
     }
 }
 
@@ -119,7 +123,7 @@ impl Uart {
                 message: message.clone(),
                 checksum,
             };
-    
+
             if let Ok(wrapped_serialized) = postcard::to_slice(&wrapped, &mut buffer) {
                 for byte in wrapped_serialized.iter().copied() {
                     while self.uart.fr.read().uart_fr_txff().bit_is_set() {}
@@ -132,37 +136,18 @@ impl Uart {
     pub fn read(&mut self) -> Option<Message> {
         let mut result = None;
         unsafe {
-            if let (Some(rx_buffer), Some(write_idx)) = (&RX_BUFFER, &WRITE_IDX) {
+            if let (Some(rx_buffer), Some(write_idx), Some(read_idx)) =
+                (&RX_BUFFER, &WRITE_IDX, &READ_IDX)
+            {
                 rx_buffer.update(|buffer| {
-                    write_idx.update(|idx| {
-                        while !self.uart.fr.read().uart_fr_rxfe().bit_is_set() {
-                            let received_byte = self.uart.dr.read().bits() as u8;
-
-                            if *idx < BUFFER_SIZE {
-                                buffer[*idx] = received_byte;
-                                *idx += 1;
-
-                                if received_byte == b'\n' {
-                                    if let Ok(wrapped) =
-                                        from_bytes::<MessageWithChecksum>(&buffer[..*idx - 1])
-                                    {
-                                        if verify_checksum(&buffer[..*idx - 1], wrapped.checksum) {
-                                            hprintln!("Checksum verified, message: {:?}",
-                                                wrapped.message
-                                            );
-                                            result = Some(wrapped.message);
-                                        } else {
-                                            hprintln!("Checksum mismatch, message ignored");
-                                        }
-                                    } else {
-                                        hprintln!("Deserialization failed, message ignored");
-                                    }
-                                    *idx = 0; 
-                                }
-                            } else {
-                                hprintln!("Buffer overflow, clearing buffer");
-                                *idx = 0;
+                    read_idx.update(|idx| {
+                        if *idx != 0 {
+                            if let Ok(wrapped) =
+                                from_bytes::<MessageWithChecksum>(&buffer[..*idx - 1])
+                            {
+                                result = Some(wrapped.message);
                             }
+                            *idx = 0;
                         }
                     })
                 });
@@ -170,6 +155,47 @@ impl Uart {
         }
         result
     }
+
+    // pub fn read(&mut self) -> Option<Message> {
+    //     hprintln!("Read has been called");
+    //     let mut result = None;
+    //     unsafe {
+    //         if let (Some(rx_buffer), Some(write_idx)) = (&RX_BUFFER, &WRITE_IDX) {
+    //             rx_buffer.update(|buffer| {
+    //                 write_idx.update(|idx| {
+    //                     while !self.uart.fr.read().uart_fr_rxfe().bit_is_set() {
+    //                         let received_byte = self.uart.dr.read().bits() as u8;
+    //
+    //                         if *idx < BUFFER_SIZE {
+    //                             buffer[*idx] = received_byte;
+    //                             *idx += 1;
+    //
+    //                             if received_byte == b'\n' {
+    //                                 if let Ok(wrapped) =
+    //                                     from_bytes::<MessageWithChecksum>(&buffer[..*idx - 1])
+    //                                 {
+    //                                     if verify_checksum(&buffer[..*idx - 1], wrapped.checksum) {
+    //                                         hprintln!("Checksum verified, message: {:?}", wrapped.message);
+    //                                         result = Some(wrapped.message);
+    //                                     } else {
+    //                                         hprintln!("Checksum mismatch, message ignored");
+    //                                     }
+    //                                 } else {
+    //                                     hprintln!("Deserialization failed, message ignored");
+    //                                 }
+    //                                 *idx = 0;
+    //                             }
+    //                         } else {
+    //                             hprintln!("Buffer overflow, clearing buffer");
+    //                             *idx = 0;
+    //                         }
+    //                     }
+    //                 })
+    //             });
+    //         }
+    //     }
+    //     result
+    // }
 }
 
 impl Write for Uart {
@@ -187,7 +213,8 @@ unsafe fn UART0() {
     let uart = &*UART0::ptr();
     hprintln!("Interrupt has been triggered");
 
-    if let (Some(rx_buffer), Some(write_idx)) = (&RX_BUFFER, &WRITE_IDX) {
+    if let (Some(rx_buffer), Some(write_idx), Some(read_idx)) = (&RX_BUFFER, &WRITE_IDX, &READ_IDX)
+    {
         rx_buffer.update(|buffer| {
             write_idx.update(|idx| {
                 while !uart.fr.read().uart_fr_rxfe().bit_is_set() {
@@ -198,11 +225,18 @@ unsafe fn UART0() {
                         *idx += 1;
 
                         if received_byte == b'\n' {
-                            if let Ok(wrapped) = from_bytes::<MessageWithChecksum>(&buffer[..*idx - 1]) {
-                                if verify_checksum(&buffer[..*idx - 1], wrapped.checksum) {
+                            hprintln!("Received bytes: {:?}", &buffer[..*idx - 1]);
+                            if let Ok(wrapped) =
+                                from_bytes::<MessageWithChecksum>(&buffer[..*idx - 1])
+                            {
+                                if verify_checksum(&buffer[..*idx - 2], wrapped.checksum) {
                                     hprintln!("Checksum verified, message: {:?}", wrapped.message);
+                                    read_idx.update(|r_idx| *r_idx = *idx);
                                 } else {
-                                    hprintln!("Checksum mismatch, message ignored");
+                                    hprintln!(
+                                        "Checksum mismatch, message ignored: {:?}",
+                                        wrapped.message
+                                    );
                                 }
                             } else {
                                 hprintln!("Deserialization failed, message ignored");

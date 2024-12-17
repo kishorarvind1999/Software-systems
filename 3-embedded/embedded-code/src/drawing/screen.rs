@@ -10,6 +10,7 @@ pub struct Screen<'p> {
     pub steps: u32,
     pub x: u8,
     pub y: u8,
+    pub page: bool,
 }
 
 impl<'p> Screen<'p> {
@@ -55,6 +56,7 @@ impl<'p> Screen<'p> {
             steps: 0,
             x: 64,
             y: 40,
+            page: false,
         }
     }
 
@@ -161,6 +163,7 @@ impl<'p> Screen<'p> {
     pub fn draw_steps(&mut self) {
         assert!(self.steps < 100000, "Max steps exceeded");
         self.clear(Brightness::WHITE);
+        self.page = true;
 
         //draw 'STEPS' in a fixed position
         self.draw_character(40, 10, LETTERS[1]);
@@ -203,6 +206,7 @@ impl<'p> Screen<'p> {
     }
 
     pub fn draw_map(&mut self) {
+        self.page = false;
         self.clear(Brightness::WHITE);
         //shading the area
         for x in 0..33 {
@@ -223,6 +227,24 @@ impl<'p> Screen<'p> {
         }
         //
         self.draw_pixel(self.x, self.y, Brightness::BLACK);
+    }
+
+    pub fn change_page(&mut self) {
+        if self.page {
+            self.draw_map();
+            self.page = false;
+        } else {
+            self.draw_steps();
+            self.page = true;
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.steps = 0;
+        self.x = 64;
+        self.y = 40;
+        self.page = false;
+        self.draw_map();
     }
 }
 
