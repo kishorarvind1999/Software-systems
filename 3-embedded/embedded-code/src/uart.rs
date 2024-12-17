@@ -4,8 +4,7 @@ use cortex_m_semihosting::hprintln;
 use serde::{Deserialize, Serialize};
 use tudelft_lm3s6965_pac::interrupt;
 use tudelft_lm3s6965_pac::UART0;
-use postcard::{to_bytes, from_bytes};
-
+use postcard::from_bytes;
 
 const BUFFER_SIZE: usize = 1024;
 
@@ -39,13 +38,13 @@ impl State {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 struct MessageWithChecksum {
     message: Message,
     checksum: u8,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 enum Message {
     UpdateLocation { dx: f32, dy: f32 },
     RecordStep,
@@ -55,6 +54,7 @@ enum Message {
     Help,
 }
 
+
 fn calculate_checksum(data: &[u8]) -> u8 {
     data.iter().fold(0, |acc, &x| acc.wrapping_add(x))
 }
@@ -63,8 +63,16 @@ fn verify_checksum(data: &[u8], checksum: u8) -> bool {
     calculate_checksum(data) == checksum
 }
 
-static RX_BUFFER: Mutex<[u8; BUFFER_SIZE]> = Mutex::new([0; BUFFER_SIZE]);
-static WRITE_IDX: Mutex<usize> = Mutex::new(0);
+// Static initializations replaced with Option + lazy initialization
+static mut RX_BUFFER: Option<Mutex<[u8; BUFFER_SIZE]>> = None;
+static mut WRITE_IDX: Option<Mutex<usize>> = None;
+
+fn initialize_statics() {
+    unsafe {
+        RX_BUFFER = Some(Mutex::new([0; BUFFER_SIZE]));
+        WRITE_IDX = Some(Mutex::new(0));
+    }
+}
 
 pub struct Uart {
     uart: UART0,
@@ -72,6 +80,8 @@ pub struct Uart {
 
 impl Uart {
     pub fn new(uart: UART0) -> Self {
+        initialize_statics();
+
         // Configure UART0: Enable, set baud rate, enable FIFOs, etc.
         uart.ctl.modify(|_, w| w.uart_ctl_uarten().clear_bit()); // Disable UART for configuration
 
@@ -101,37 +111,99 @@ impl Uart {
         Self { uart }
     }
 
-    pub fn write_with_checksum(&mut self, message: &Message) {
+    pub fn send_message(&mut self, message: &Message) {
         let mut buffer = [0u8; BUFFER_SIZE];
-        let serialized = to_bytes(&message).expect("Serialization failed");
-        let checksum = calculate_checksum(serialized);
-        let wrapped = MessageWithChecksum {
-            message: message.clone(),
-            checksum,
-        };
-        let wrapped_serialized = to_bytes(&wrapped).expect("Serialization failed");
-        for &byte in wrapped_serialized {
-            while self.uart.fr.read().uart_fr_txff().bit_is_set() {}
-            self.uart.dr.write(|w| unsafe { w.bits(byte.into()) });
+        if let Ok(serialized) = postcard::to_slice(&message, &mut buffer) {
+            let checksum = calculate_checksum(serialized);
+            let wrapped = MessageWithChecksum {
+                message: message.clone(),
+                checksum,
+            };
+    
+            if let Ok(wrapped_serialized) = postcard::to_slice(&wrapped, &mut buffer) {
+                for byte in wrapped_serialized.iter().copied() {
+                    while self.uart.fr.read().uart_fr_txff().bit_is_set() {}
+                    self.uart.dr.write(|w| unsafe { w.bits(byte.into()) });
+                }
+            }
         }
     }
 
     pub fn read(&mut self) -> Option<Message> {
-        while !self.uart.fr.read().uart_fr_rxfe().bit_is_set() {
-            let received_byte = self.uart.dr.read().bits() as u8;
+        let mut result = None;
+        unsafe {
+            if let (Some(rx_buffer), Some(write_idx)) = (&RX_BUFFER, &WRITE_IDX) {
+                rx_buffer.update(|buffer| {
+                    write_idx.update(|idx| {
+                        while !self.uart.fr.read().uart_fr_rxfe().bit_is_set() {
+                            let received_byte = self.uart.dr.read().bits() as u8;
 
-            RX_BUFFER.update(|buffer| {
-                WRITE_IDX.update(|idx| {
+                            if *idx < BUFFER_SIZE {
+                                buffer[*idx] = received_byte;
+                                *idx += 1;
+
+                                if received_byte == b'\n' {
+                                    if let Ok(wrapped) =
+                                        from_bytes::<MessageWithChecksum>(&buffer[..*idx - 1])
+                                    {
+                                        if verify_checksum(&buffer[..*idx - 1], wrapped.checksum) {
+                                            hprintln!(
+                                                "Checksum verified, message: {:?}",
+                                                wrapped.message
+                                            );
+                                            result = Some(wrapped.message);
+                                        } else {
+                                            hprintln!("Checksum mismatch, message ignored");
+                                        }
+                                    } else {
+                                        hprintln!("Deserialization failed, message ignored");
+                                    }
+                                    *idx = 0; 
+                                }
+                            } else {
+                                hprintln!("Buffer overflow, clearing buffer");
+                                *idx = 0;
+                            }
+                        }
+                    })
+                });
+            }
+        }
+        result
+    }
+}
+
+impl Write for Uart {
+    fn write_str(&mut self, s: &str) -> core::fmt::Result {
+        for &byte in s.as_bytes() {
+            while self.uart.fr.read().uart_fr_txff().bit_is_set() {}
+            self.uart.dr.write(|w| unsafe { w.bits(byte.into()) });
+        }
+        Ok(())
+    }
+}
+
+#[interrupt]
+unsafe fn UART0() {
+    let uart = &*UART0::ptr();
+    hprintln!("Interrupt has been triggered");
+
+    if let (Some(rx_buffer), Some(write_idx)) = (&RX_BUFFER, &WRITE_IDX) {
+        rx_buffer.update(|buffer| {
+            write_idx.update(|idx| {
+                while !uart.fr.read().uart_fr_rxfe().bit_is_set() {
+                    let received_byte = uart.dr.read().bits() as u8;
+
                     if *idx < BUFFER_SIZE {
                         buffer[*idx] = received_byte;
                         *idx += 1;
 
                         if received_byte == b'\n' {
-                            if let Ok(wrapped) = from_bytes::<MessageWithChecksum>(&buffer[..*idx - 1]) {
+                            if let Ok(wrapped) =
+                                from_bytes::<MessageWithChecksum>(&buffer[..*idx - 1])
+                            {
                                 if verify_checksum(&buffer[..*idx - 1], wrapped.checksum) {
                                     hprintln!("Checksum verified, message: {:?}", wrapped.message);
-                                    *idx = 0; // Reset the buffer index
-                                    return Some(wrapped.message);
                                 } else {
                                     hprintln!("Checksum mismatch, message ignored");
                                 }
@@ -144,133 +216,10 @@ impl Uart {
                         hprintln!("Buffer overflow, clearing buffer");
                         *idx = 0;
                     }
-                    None
-                })
-            })
-        }
-        None
-    }
-}
-
-impl Write for Uart {
-    fn write_str(&mut self, s: &str) -> core::fmt::Result {
-        self.write(s.as_bytes());
-        Ok(())
-    }
-}
-
-#[interrupt]
-unsafe fn UART0() {
-    let uart = &*UART0::ptr();
-    hprintln!("Interrupt has been triggered");
-
-    while !uart.fr.read().uart_fr_rxfe().bit_is_set() {
-        let received_byte = uart.dr.read().bits() as u8;
-
-        RX_BUFFER.update(|buffer| {
-            WRITE_IDX.update(|idx| {
-                if *idx < BUFFER_SIZE {
-                    buffer[*idx] = received_byte;
-                    *idx += 1;
-
-                    if received_byte == b'\n' {
-                        if let Ok(wrapped) = from_bytes::<MessageWithChecksum>(&buffer[..*idx - 1]) {
-                            if verify_checksum(&buffer[..*idx - 1], wrapped.checksum) {
-                                hprintln!("Checksum verified, message: {:?}", wrapped.message);
-                            } else {
-                                hprintln!("Checksum mismatch, message ignored");
-                            }
-                        } else {
-                            hprintln!("Deserialization failed, message ignored");
-                        }
-                        *idx = 0;
-                    }
-                } else {
-                    hprintln!("Buffer overflow, clearing buffer");
-                    *idx = 0;
                 }
             })
         });
     }
-    uart.icr.write(|w| w.uart_icr_rxic().set_bit());
-}
-
-/*
-#[interrupt]
-unsafe fn UART0() {
-    let uart = &*UART0::ptr();
-
-    while !uart.fr.read().uart_fr_rxfe().bit_is_set() {
-        let received_byte = uart.dr.data().read()..bits();
-
-        BUFFER.update(|buf| {
-            buf[WRITE_IDX] = received_byte;
-            WRITE_IDX = (WRITE_IDX + 1) % buf.len();
-        });
-    }
-
-    if let Some(message) = parse_message() {
-        process_message(message);
-    }
 
     uart.icr.write(|w| w.uart_icr_rxic().set_bit());
 }
-
-fn calculate_checksum(data: &[u8]) -> u8 {
-    data.iter().fold(0, |acc, &x| acc.wrapping_add(x))
-}
-
-fn verify_checksum(data: &[u8], checksum: u8) -> bool {
-    calculate_checksum(data) == checksum
-}
-
-fn parse_message() -> Option<crate::uart::Message> {
-    crate::uart::BUFFER.update(|buf| {
-        let data = &buf[crate::uart::READ_IDX..crate::uart::WRITE_IDX];
-        if let Ok(parsed) = serde_json::from_slice::<crate::uart::MessageWithChecksum>(data) {
-            if verify_checksum(data, parsed.checksum) {
-                Some(parsed.message)
-            } else {
-                None
-            }
-        } else {
-            None
-        }
-    })
-}
-
-fn process_message(message: Message) {
-    match message {
-        Message::UpdateLocation { dx, dy } => STATE.update(|state| state.update_location(dx, dy)),
-        Message::RecordStep => STATE.update(|state| state.record_step()),
-        Message::ChangePage { page } => change_page(page),
-        Message::QuerySteps => query_steps(),
-        Message::ResetState => STATE.update(|state| state.reset()),
-        Message::Help => display_help(),
-    }
-}
-
-fn change_page(page: u8) {
-    match page {
-        0 => hprintln!("Switched to Map View").unwrap(),
-        1 => hprintln!("Switched to Counter View").unwrap(),
-        _ => hprintln!("Unknown Page: {}").unwrap(),
-    }
-}
-
-fn query_steps() {
-    let steps = STATE.update(|state| state.steps);
-    hprintln!("Total Steps: {}", steps).unwrap();
-}
-
-fn display_help() {
-    hprintln!("Available Commands:").unwrap();
-    hprintln!("1. UpdateLocation {{ dx: f32, dy: f32 }} - Simulate a step and movement.").unwrap();
-    hprintln!("2. RecordStep - Increment the step count.").unwrap();
-    hprintln!("3. ChangePage {{ page: u8 }} - Switch views: 0 for Map View, 1 for Counter View.").unwrap();
-    hprintln!("4. QuerySteps - Get the total number of steps recorded.").unwrap();
-    hprintln!("5. ResetState - Reset the state to initial values.").unwrap();
-    hprintln!("6. Help - Display this help page.").unwrap();
-}
-
- */
