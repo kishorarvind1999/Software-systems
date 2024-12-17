@@ -14,54 +14,11 @@ use tudelft_arm_qemu_runner::Runner;
 
 const BUFFER_SIZE: usize = 1024;
 
-struct State {
-    dx: f32,
-    dy: f32,
-    steps: u32,
-}
 
-fn main() -> color_eyre::Result<()> {
-    tracing_subscriber::fmt::init();
-    color_eyre::install()?;
-
-    let binary = args().nth(1).unwrap();
-    let mut runner: Runner = Runner::new(&binary, false)?;
-    let mut buf = [0u8; 1024];
-
-    let message = Message::UpdateLocation { dx: 0.0, dy: 5.3 };
-
-    //let serialized = serde_json::to_string(&message).unwrap();
-    //let s_bytes = serialized.as_bytes();
-
-    let serialized: std::vec::Vec<u8> = to_stdvec(&message).unwrap();
-    println!("Serialized message: {:?}", serialized.as_slice());
-
-    // let duration = Duration::from_secs(5);
-    // runner.stream.set_read_timeout(Some(duration))?;
-    //println!("{:?}", runner.stream.read_timeout());
-
-    // receive up to 4 bytes
-    let mut i = 0;
-    loop {
-        // let num_received = runner.stream.read(&mut buf)?;
-        // // get the portion we actually received
-        // let received = &buf[0..num_received];
-        // // print it (without newline)
-        // print!("{}", String::from_utf8_lossy(received));
-        // // flush to show what's printed without having to print a newline
-        // stdout().lock().flush()?;
-
-        let mut input = String::new();
-        stdout().flush()?;
-        stdin().read_line(&mut input)?;
-        let input = input.as_bytes();
-
-        println!("Sending {:?} to board", input);
-
-        //runner.write(input).expect("write failed");
-        runner.write(serialized.as_slice()).expect("write failed");
-        runner.write(&[10]).expect("write failed");
-    }
+#[derive(Serialize, Deserialize)]
+struct MessageWithChecksum {
+    message: Message,
+    checksum: u8,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -73,3 +30,58 @@ enum Message {
     ResetState,
     Help,
 }
+
+
+fn calculate_checksum(data: &[u8]) -> u8 {
+    data.iter().fold(0, |acc, &x| acc.wrapping_add(x))
+}
+
+fn main() -> color_eyre::Result<()> {
+    tracing_subscriber::fmt::init();
+    color_eyre::install()?;
+
+    let binary = args().nth(1).expect("Binary path missing");
+    let mut runner = Runner::new(&binary, false)?;
+    let mut buf = [0u8; BUFFER_SIZE];
+
+    loop {
+        let mut input = String::new();
+        print!("Enter command (UpdateLocation, RecordStep, etc.): ");
+        stdout().flush()?;
+        stdin().read_line(&mut input)?;
+
+        let message = match input.trim() {
+            "UpdateLocation" => Message::UpdateLocation { dx: 1.0, dy: 2.0 },
+            "RecordStep" => Message::RecordStep,
+            "ChangePage" => Message::ChangePage { page: 1 },
+            "QuerySteps" => Message::QuerySteps,
+            "ResetState" => Message::ResetState,
+            "Help" => Message::Help,
+            _ => {
+                println!("Invalid command, try again.");
+                continue;
+            }
+        };
+
+
+        let serialized_message = to_stdvec(&message).expect("Serialization failed");
+        let checksum = calculate_checksum(&serialized_message);
+        let wrapped = MessageWithChecksum {
+            message,
+            checksum,
+        };
+
+
+        let final_serialized = to_stdvec(&wrapped).expect("Serialization of wrapped message failed");
+        println!("Sending message with checksum: {:?}", final_serialized);
+
+        runner.write(&final_serialized).expect("Write failed");
+        runner.write(&[b'\n']).expect("Write failed");
+
+    
+        let num_received = runner.read(&mut buf)?;
+        let response = String::from_utf8_lossy(&buf[..num_received]);
+        println!("Response from board: {}", response);
+    }
+}
+
