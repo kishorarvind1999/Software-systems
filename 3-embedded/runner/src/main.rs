@@ -1,29 +1,17 @@
 use std::env::args;
-use std::io;
-use std::io::{stdin, stdout, Read, Write};
-use std::time::Duration;
-//use serde::__private::de::Content::String;
-use heapless::Vec;
-use postcard::to_stdvec;
-use serde::de::Unexpected::Option;
+use std::io::{stdout, Read, Write};
 use serde::{Deserialize, Serialize};
-use serde_json;
-use std::string::String;
-
+use postcard::{from_bytes, to_slice};
 use tudelft_arm_qemu_runner::Runner;
 
-const BUFFER_SIZE: usize = 1024;
+const BUFFER_SIZE: usize = 128;
 
 
-
-#[derive(Serialize, Deserialize)]
-struct MessageWithChecksum {
-    message: Message,
-    checksum: u8,
+fn calculate_checksum(data: &[u8]) -> u8 {
+    data.iter().fold(0, |acc, &byte| acc.wrapping_add(byte))
 }
 
-
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 enum Message {
     UpdateLocation { dx: f32, dy: f32 },
     RecordStep,
@@ -34,67 +22,61 @@ enum Message {
 }
 
 
-fn calculate_checksum(data: &[u8]) -> u8 {
-    data.iter().fold(0, |acc, &x| acc.wrapping_add(x))
+fn serialize_message(message: &Message) -> [u8; BUFFER_SIZE] {
+    let mut buffer = [0u8; BUFFER_SIZE];
+    let serialized = to_slice(message, &mut buffer).unwrap(); 
+    let checksum = calculate_checksum(serialized);
+
+    let mut result = [0u8; BUFFER_SIZE];
+    let len = serialized.len();
+    result[..len].copy_from_slice(serialized);
+    result[len] = checksum;
+    result[len + 1] = b'\n'; 
+    result
+}
+
+
+fn deserialize_message(data: &[u8]) -> Option<Message> {
+    if data.len() < 3 || data.last() != Some(&b'\n') {
+        return None; 
+    }
+
+    let trimmed_data = &data[..data.len() - 1]; 
+    let (message_data, checksum_slice) = trimmed_data.split_at(trimmed_data.len() - 1);
+    let checksum = checksum_slice[0];
+
+    if calculate_checksum(message_data) == checksum {
+        from_bytes(message_data).ok()
+    } else {
+        None 
+    }
 }
 
 fn main() -> color_eyre::Result<()> {
     tracing_subscriber::fmt::init();
     color_eyre::install()?;
 
-    let binary = args().nth(1).expect("Binary path missing");
-    let mut runner = Runner::new(&binary, false)?;
-    let mut buf = [0u8; BUFFER_SIZE];
+    let binary = args().nth(1).unwrap();
+    let mut runner: Runner = Runner::new(&binary, false)?;
+
+    let mut buffer = [0u8; BUFFER_SIZE];
+
+    let message = Message::UpdateLocation { dx: 1.2, dy: 3.4 };
+    let serialized = serialize_message(&message);
+
+    println!("Sending serialized message: {:?}", &serialized);
+    runner.stream.write_all(&serialized)?;
 
     loop {
-        let mut input = String::new();
-        print!("Enter command (UpdateLocation, RecordStep, etc.): ");
-        stdout().flush()?;
-        stdin().read_line(&mut input)?;
+        let num_received = runner.stream.read(&mut buffer)?;
+        let received = &buffer[0..num_received];
 
-        let message = match input.trim() {
-            "UpdateLocation" => Message::UpdateLocation { dx: 1.0, dy: 2.0 },
-            "RecordStep" => Message::RecordStep,
-            "ChangePage" => Message::ChangePage { page: 1 },
-            "QuerySteps" => Message::QuerySteps,
-            "ResetState" => Message::ResetState,
-            "Help" => Message::Help,
-            _ => {
-                println!("Invalid command, try again.");
-                continue;
-            }
-        };
-
-
-        let serialized_message = to_stdvec(&message).expect("Serialization failed");
-        let checksum = calculate_checksum(&serialized_message);
-        let wrapped = MessageWithChecksum {
-            message,
-            checksum,
-        };
-
-
-        let final_serialized = to_stdvec(&wrapped).expect("Serialization of wrapped message failed");
-        println!("Sending message with checksum: {:?}", final_serialized);
-
-
-        runner.write(&final_serialized).expect("Write failed");
-        runner.write(&[b'\n']).expect("Write failed");
-
-
-        let num_received = runner.read(&mut buf)?;
-        let response = &buf[..num_received];
-
-        if let Ok(wrapped_response) = postcard::from_bytes::<MessageWithChecksum>(response) {
-            if calculate_checksum(&response[..response.len() - 1]) == wrapped_response.checksum {
-                println!("Valid response received: {:?}", wrapped_response.message);
-            } else {
-                println!("Checksum mismatch in response, ignoring...");
-            }
+        if let Some(message) = deserialize_message(received) {
+            println!("Received message: {:?}", message);
         } else {
-            println!("Failed to deserialize response, ignoring...");
+            eprintln!("Received corrupted or invalid message");
         }
+
+        stdout().flush().unwrap();
     }
 }
-
-
