@@ -130,10 +130,10 @@ impl Uart {
                             WRITE_IDX = 0;
                             return Some(wrapped.message);
                         } else {
-                            hprintln!("Checksum mismatch").unwrap_or_else(|_| {});
+                            hprintln!("Checksum mismatch, message ignored").unwrap_or_else(|_| {});
                         }
                     } else {
-                        hprintln!("Deserialization failed").unwrap_or_else(|_| {});
+                        hprintln!("Deserialization failed, message ignored").unwrap_or_else(|_| {});
                     }
                     WRITE_IDX = 0;
                 }
@@ -172,10 +172,10 @@ unsafe fn UART0() {
                     if verify_checksum(&RX_BUFFER[..*WRITE_IDX - 1], wrapped.checksum) {
                         hprintln!("Checksum verified, message: {:?}", wrapped.message).unwrap_or_else(|_| {});
                     } else {
-                        hprintln!("Checksum mismatch").unwrap_or_else(|_| {});
+                        hprintln!("Checksum mismatch, message ignored").unwrap_or_else(|_| {});
                     }
                 } else {
-                    hprintln!("Deserialization failed").unwrap_or_else(|_| {});
+                    hprintln!("Deserialization failed, message ignored").unwrap_or_else(|_| {});
                 }
                 *WRITE_IDX = 0;
             }
@@ -186,6 +186,7 @@ unsafe fn UART0() {
     }
     uart.icr.write(|w| w.uart_icr_rxic().set_bit());
 }
+
 
 /*
 #[interrupt]

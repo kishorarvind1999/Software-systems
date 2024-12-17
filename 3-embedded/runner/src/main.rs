@@ -15,11 +15,13 @@ use tudelft_arm_qemu_runner::Runner;
 const BUFFER_SIZE: usize = 1024;
 
 
+
 #[derive(Serialize, Deserialize)]
 struct MessageWithChecksum {
     message: Message,
     checksum: u8,
 }
+
 
 #[derive(Serialize, Deserialize)]
 enum Message {
@@ -75,13 +77,24 @@ fn main() -> color_eyre::Result<()> {
         let final_serialized = to_stdvec(&wrapped).expect("Serialization of wrapped message failed");
         println!("Sending message with checksum: {:?}", final_serialized);
 
+
         runner.write(&final_serialized).expect("Write failed");
         runner.write(&[b'\n']).expect("Write failed");
 
-    
+
         let num_received = runner.read(&mut buf)?;
-        let response = String::from_utf8_lossy(&buf[..num_received]);
-        println!("Response from board: {}", response);
+        let response = &buf[..num_received];
+
+        if let Ok(wrapped_response) = postcard::from_bytes::<MessageWithChecksum>(response) {
+            if calculate_checksum(&response[..response.len() - 1]) == wrapped_response.checksum {
+                println!("Valid response received: {:?}", wrapped_response.message);
+            } else {
+                println!("Checksum mismatch in response, ignoring...");
+            }
+        } else {
+            println!("Failed to deserialize response, ignoring...");
+        }
     }
 }
+
 
