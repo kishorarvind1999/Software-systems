@@ -1,5 +1,5 @@
 use std::env::args;
-use std::io::{stdout, Read, Write};
+use std::io::{stdin, stdout, Read, Write};
 use serde::{Deserialize, Serialize};
 use postcard::{from_bytes, to_slice};
 use tudelft_arm_qemu_runner::Runner;
@@ -13,7 +13,7 @@ fn calculate_checksum(data: &[u8]) -> u8 {
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 enum Message {
-    UpdateLocation { dx: f32, dy: f32 },
+    UpdateLocation { dx: u8, dy: u8 },
     RecordStep,
     ChangePage { page: u8 },
     QuerySteps,
@@ -59,24 +59,49 @@ fn main() -> color_eyre::Result<()> {
     let binary = args().nth(1).unwrap();
     let mut runner: Runner = Runner::new(&binary, false)?;
 
-    let mut buffer = [0u8; BUFFER_SIZE];
-
-    let message = Message::UpdateLocation { dx: 1.2, dy: 3.4 };
-    let serialized = serialize_message(&message);
-
-    println!("Sending serialized message: {:?}", &serialized);
-    runner.stream.write_all(&serialized)?;
-
     loop {
-        let num_received = runner.stream.read(&mut buffer)?;
-        let received = &buffer[0..num_received];
 
-        if let Some(message) = deserialize_message(received) {
-            println!("Received message: {:?}", message);
-        } else {
-            eprintln!("Received corrupted or invalid message");
-        }
+        let message: Message = check_user_input().unwrap();
+        println!("message: {:?}", message);
 
-        stdout().flush().unwrap();
+        let serialized = serialize_message(&message);
+        println!("serialized: {:?}", serialized);
+
+        runner.write(&serialized).unwrap();
+        runner.write(&[b'\n']).unwrap();
+
+        // let num_received = runner.stream.read(&mut buffer)?;
+        // let received = &buffer[0..num_received];
+        // if let Some(message) = deserialize_message(received) {
+        //     println!("Received message: {:?}", message);
+        // } else {
+        //     eprintln!("Received corrupted or invalid message");
+        // }
+        // stdout().flush()?;
     }
+}
+
+
+fn check_user_input() -> Option<Message>{
+    println!("Welcome to GPS Step Counter Pro Max Plus Ultra");
+    println!("Please enter your command as a number: \n 1 - Update Location \n 2 - Record Step \n 3 - Query Step \n 4 - Change view \n 5 - Reset State \n 6 - Help");
+    let mut input = String::new();
+    stdout().flush().unwrap();
+    stdin().read_line(&mut input).unwrap();
+    match input.trim() {
+        "1" => update_location(),
+        _ => todo!()
+    }
+}
+
+fn update_location() -> Option<Message>{
+    println!("Please enter the x coordinate: ");
+    let mut x = String::new();
+    stdout().flush().unwrap();
+    stdin().read_line(&mut x).unwrap();
+    println!("Please enter the y coordinate: ");
+    let mut y = String::new();
+    stdout().flush().unwrap();
+    stdin().read_line(&mut y).unwrap();
+    Some(Message::UpdateLocation {dx: x.trim().parse().expect("Not a number"), dy: y.trim().parse().expect("Not a number") })
 }

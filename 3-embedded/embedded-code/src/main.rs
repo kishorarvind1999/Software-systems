@@ -28,7 +28,7 @@ fn main() -> ! {
     // not possible, but because we are running inside an emulator, we can
     // actually talk to the emulator and print to the stdout fo the emulator.
     // This is useful for debugging, but again: it doesn't work on real hardware.
-    hprintln!("code started");
+    hprintln!("Embedded code started");
     let mut dp = Peripherals::take().unwrap();
 
     // initialize the screen for drawing
@@ -48,7 +48,7 @@ fn main() -> ! {
     // buffer so this read operation works)
     loop {
         while let Some(i) = uart.read() {
-            hprintln!("Received: {}", i);
+            hprintln!("Received: {:?}", i);
             screen.increment_steps();
         }
 

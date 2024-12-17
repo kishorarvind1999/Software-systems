@@ -45,8 +45,8 @@ struct MessageWithChecksum {
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
-enum Message {
-    UpdateLocation { dx: f32, dy: f32 },
+pub enum Message {
+    UpdateLocation { dx: u8, dy: u8 },
     RecordStep,
     ChangePage { page: u8 },
     QuerySteps,
@@ -147,8 +147,7 @@ impl Uart {
                                         from_bytes::<MessageWithChecksum>(&buffer[..*idx - 1])
                                     {
                                         if verify_checksum(&buffer[..*idx - 1], wrapped.checksum) {
-                                            hprintln!(
-                                                "Checksum verified, message: {:?}",
+                                            hprintln!("Checksum verified, message: {:?}",
                                                 wrapped.message
                                             );
                                             result = Some(wrapped.message);
@@ -199,9 +198,7 @@ unsafe fn UART0() {
                         *idx += 1;
 
                         if received_byte == b'\n' {
-                            if let Ok(wrapped) =
-                                from_bytes::<MessageWithChecksum>(&buffer[..*idx - 1])
-                            {
+                            if let Ok(wrapped) = from_bytes::<MessageWithChecksum>(&buffer[..*idx - 1]) {
                                 if verify_checksum(&buffer[..*idx - 1], wrapped.checksum) {
                                     hprintln!("Checksum verified, message: {:?}", wrapped.message);
                                 } else {
