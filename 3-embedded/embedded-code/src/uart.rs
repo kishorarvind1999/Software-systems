@@ -6,6 +6,7 @@ use tudelft_lm3s6965_pac::interrupt;
 use tudelft_lm3s6965_pac::UART0;
 use postcard::{to_bytes, from_bytes};
 
+
 const BUFFER_SIZE: usize = 1024;
 
 pub(crate) struct State {
@@ -62,6 +63,9 @@ fn verify_checksum(data: &[u8], checksum: u8) -> bool {
     calculate_checksum(data) == checksum
 }
 
+static RX_BUFFER: Mutex<[u8; BUFFER_SIZE]> = Mutex::new([0; BUFFER_SIZE]);
+static WRITE_IDX: Mutex<usize> = Mutex::new(0);
+
 pub struct Uart {
     uart: UART0,
 }
@@ -113,34 +117,36 @@ impl Uart {
     }
 
     pub fn read(&mut self) -> Option<Message> {
-        static mut RX_BUFFER: [u8; BUFFER_SIZE] = [0; BUFFER_SIZE];
-        static mut WRITE_IDX: usize = 0;
-
         while !self.uart.fr.read().uart_fr_rxfe().bit_is_set() {
             let received_byte = self.uart.dr.read().bits() as u8;
 
-            if WRITE_IDX < RX_BUFFER.len() {
-                RX_BUFFER[WRITE_IDX] = received_byte;
-                WRITE_IDX += 1;
+            RX_BUFFER.update(|buffer| {
+                WRITE_IDX.update(|idx| {
+                    if *idx < BUFFER_SIZE {
+                        buffer[*idx] = received_byte;
+                        *idx += 1;
 
-                if received_byte == b'\n' {
-                    if let Ok(wrapped) = from_bytes::<MessageWithChecksum>(&RX_BUFFER[..WRITE_IDX - 1]) {
-                        if verify_checksum(&RX_BUFFER[..WRITE_IDX - 1], wrapped.checksum) {
-                            hprintln!("Checksum verified, message: {:?}", wrapped.message).unwrap_or_else(|_| {});
-                            WRITE_IDX = 0;
-                            return Some(wrapped.message);
-                        } else {
-                            hprintln!("Checksum mismatch, message ignored").unwrap_or_else(|_| {});
+                        if received_byte == b'\n' {
+                            if let Ok(wrapped) = from_bytes::<MessageWithChecksum>(&buffer[..*idx - 1]) {
+                                if verify_checksum(&buffer[..*idx - 1], wrapped.checksum) {
+                                    hprintln!("Checksum verified, message: {:?}", wrapped.message);
+                                    *idx = 0; // Reset the buffer index
+                                    return Some(wrapped.message);
+                                } else {
+                                    hprintln!("Checksum mismatch, message ignored");
+                                }
+                            } else {
+                                hprintln!("Deserialization failed, message ignored");
+                            }
+                            *idx = 0;
                         }
                     } else {
-                        hprintln!("Deserialization failed, message ignored").unwrap_or_else(|_| {});
+                        hprintln!("Buffer overflow, clearing buffer");
+                        *idx = 0;
                     }
-                    WRITE_IDX = 0;
-                }
-            } else {
-                hprintln!("Buffer overflow, clearing buffer").unwrap_or_else(|_| {});
-                WRITE_IDX = 0;
-            }
+                    None
+                })
+            })
         }
         None
     }
@@ -156,37 +162,38 @@ impl Write for Uart {
 #[interrupt]
 unsafe fn UART0() {
     let uart = &*UART0::ptr();
-    hprintln!("Interrupt has been triggered").unwrap_or_else(|_| {});
-    static mut RX_BUFFER: [u8; BUFFER_SIZE] = [0; BUFFER_SIZE];
-    static mut WRITE_IDX: usize = 0;
+    hprintln!("Interrupt has been triggered");
 
     while !uart.fr.read().uart_fr_rxfe().bit_is_set() {
         let received_byte = uart.dr.read().bits() as u8;
 
-        if *WRITE_IDX < RX_BUFFER.len() {
-            RX_BUFFER[*WRITE_IDX] = received_byte;
-            *WRITE_IDX += 1;
+        RX_BUFFER.update(|buffer| {
+            WRITE_IDX.update(|idx| {
+                if *idx < BUFFER_SIZE {
+                    buffer[*idx] = received_byte;
+                    *idx += 1;
 
-            if received_byte == b'\n' {
-                if let Ok(wrapped) = from_bytes::<MessageWithChecksum>(&RX_BUFFER[..*WRITE_IDX - 1]) {
-                    if verify_checksum(&RX_BUFFER[..*WRITE_IDX - 1], wrapped.checksum) {
-                        hprintln!("Checksum verified, message: {:?}", wrapped.message).unwrap_or_else(|_| {});
-                    } else {
-                        hprintln!("Checksum mismatch, message ignored").unwrap_or_else(|_| {});
+                    if received_byte == b'\n' {
+                        if let Ok(wrapped) = from_bytes::<MessageWithChecksum>(&buffer[..*idx - 1]) {
+                            if verify_checksum(&buffer[..*idx - 1], wrapped.checksum) {
+                                hprintln!("Checksum verified, message: {:?}", wrapped.message);
+                            } else {
+                                hprintln!("Checksum mismatch, message ignored");
+                            }
+                        } else {
+                            hprintln!("Deserialization failed, message ignored");
+                        }
+                        *idx = 0;
                     }
                 } else {
-                    hprintln!("Deserialization failed, message ignored").unwrap_or_else(|_| {});
+                    hprintln!("Buffer overflow, clearing buffer");
+                    *idx = 0;
                 }
-                *WRITE_IDX = 0;
-            }
-        } else {
-            hprintln!("Buffer overflow, clearing buffer").unwrap_or_else(|_| {});
-            *WRITE_IDX = 0;
-        }
+            })
+        });
     }
     uart.icr.write(|w| w.uart_icr_rxic().set_bit());
 }
-
 
 /*
 #[interrupt]
