@@ -69,7 +69,7 @@ fn main() -> color_eyre::Result<()> {
 
             runner.write(serialized).unwrap();
 
-            //wait for receiver input
+           
             match message {
                 Message::QuerySteps => check_receiver(&mut runner),
                 _ => {}

@@ -65,7 +65,10 @@ fn verify_checksum(data: &[u8], checksum: u8) -> bool {
     calculate_checksum(data) == checksum
 }
 
-// Static initializations replaced with Option + lazy initialization
+// SAFETY:
+// 1. `RX_BUFFER`, READ_IDX and `WRITE_IDX` are `static mut` variables that require `unsafe` for initialization.
+// 2. The initialization is performed exactly once during program startup, ensuring no race conditions.
+// 3. Access to these statics is synchronized through the `Mutex` implementation, which ensures safe, exclusive access.
 static mut RX_BUFFER: Option<Mutex<[u8; BUFFER_SIZE]>> = None;
 static mut WRITE_IDX: Option<Mutex<usize>> = None;
 static mut READ_IDX: Option<Mutex<usize>> = None;
@@ -108,6 +111,10 @@ impl Uart {
         });
         uart.im.write(|w| w.uart_im_rxim().set_bit());
 
+        // SAFETY:
+        // 1. `NVIC::unmask` enables the UART0 interrupt in the NVIC.
+        // 2. This is safe because the corresponding interrupt handler is implemented and manages UART communication safely.
+        // 3. The UART peripheral and interrupt configuration are valid and follow the Cortex-M hardware specification.
         unsafe {
             cortex_m::peripheral::NVIC::unmask(tudelft_lm3s6965_pac::Interrupt::UART0);
         }
@@ -208,6 +215,11 @@ impl Write for Uart {
     }
 }
 
+// SAFETY: 
+// 1. Initializing `static mut RX_BUFFER` and `WRITE_IDX` is safe because it happens exactly once during initialization.
+// 2. Access to these statics is synchronized using `Mutex`, ensuring no data races.
+// 3. `UART0::ptr()` returns a raw pointer to the UART hardware registers, which is safe to dereference 
+//    because the access is managed by the hardware and interrupt handler.
 #[interrupt]
 unsafe fn UART0() {
     let uart = &*UART0::ptr();

@@ -58,7 +58,10 @@ fn main() -> ! {
             }
         }
 
-        // wait for interrupts, before looping again to save cycles.
+        // SAFETY:
+        // 1. `asm!("wfi")` is a low-level assembly instruction that puts the CPU to sleep until an interrupt occurs.
+        // 2. This is safe because the system is configured to wake up on UART interrupts, which are properly managed.
+        // 3. The CPU will not remain indefinitely halted as long as interrupts are correctly enabled and handled.
         unsafe { asm!("wfi") }
     }
 }
