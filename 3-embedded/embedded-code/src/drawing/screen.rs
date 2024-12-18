@@ -11,6 +11,8 @@ pub struct Screen<'p> {
     pub x: u8,
     pub y: u8,
     pub page: bool,
+    pub old_x: u8,
+    pub old_y: u8,
 }
 
 impl<'p> Screen<'p> {
@@ -54,9 +56,11 @@ impl<'p> Screen<'p> {
             gpio,
             fb: [[0; (Self::WIDTH / 2) as usize]; Self::HEIGHT as usize],
             steps: 0,
-            x: 64,
-            y: 40,
+            x: 0,
+            y: 0,
             page: false,
+            old_x: 0,
+            old_y: 0,
         }
     }
 
@@ -207,29 +211,92 @@ impl<'p> Screen<'p> {
     pub fn change_pos(&mut self, x: u8, y: u8) {
         self.x = x;
         self.y = y;
-        self.steps = self.steps + x as u32 + y as u32;
-        self.draw_map();
+        let dx = self.x.abs_diff(self.old_x) as u32;
+        let dy = self.y.abs_diff(self.old_y) as u32;
+        self.steps = self.steps + dx + dy;
+        if !self.page {
+            self.draw_map();
+            self.draw_route();
+        }
+    }
+
+    // pub fn draw_route(&mut self) {
+    //     if self.old_x < self.x {
+    //         for i in self.old_x..self.x {
+    //             self.draw_pixel(i, self.old_y, Brightness::new(10));
+    //         }
+    //     }
+    //     else {
+    //         for i in self.x..self.old_x {
+    //             self.draw_pixel(i, self.old_y, Brightness::new(10));
+    //         }
+    //     }
+    //
+    //     if self.old_y < self.y {
+    //         for j in self.old_y..self.y-1 {
+    //             self.draw_pixel(self.x, j, Brightness::new(10));
+    //         }
+    //     }
+    //     else {
+    //         for j in self.y..self.old_y-1 {
+    //             self.draw_pixel(self.x, j, Brightness::new(10));
+    //         }
+    //     }
+    //
+    //     self.old_x = self.x;
+    //     self.old_y = self.y;
+    // }
+
+    pub fn draw_route(&mut self) {
+        let mut current_x = self.old_x;
+        let mut current_y = self.old_y;
+
+        while current_x != self.x || current_y != self.y {
+            // Move in the x direction if needed
+            if current_x != self.x {
+                if current_x < self.x {
+                    current_x += 1;
+                } else {
+                    current_x -= 1;
+                }
+                self.draw_pixel(current_x, current_y, Brightness::new(10));
+            }
+
+            // Move in the y direction if needed
+            if current_y != self.y {
+                if current_y < self.y {
+                    current_y += 1;
+                } else {
+                    current_y -= 1;
+                }
+                self.draw_pixel(current_x, current_y, Brightness::new(10));
+            }
+        }
+
+        // Update old positions
+        self.old_x = self.x;
+        self.old_y = self.y;
     }
 
     pub fn draw_map(&mut self) {
         self.page = false;
-        self.clear(Brightness::WHITE);
+        //self.clear(Brightness::WHITE);
         //shading the area
-        for x in 0..33 {
+        for x in 97..128 {
             for y in 0..20 {
                 self.draw_pixel(x, y, Brightness::new(12));
             }
         }
         //drawing map letters
-        self.draw_character_shaded(2, 2, LETTERS[5]);
-        self.draw_character_shaded(12, 2, LETTERS[0]);
-        self.draw_character_shaded(22, 2, LETTERS[4]);
+        self.draw_character_shaded(99, 2, LETTERS[5]);
+        self.draw_character_shaded(109, 2, LETTERS[0]);
+        self.draw_character_shaded(119, 2, LETTERS[4]);
         //drawing border
-        for x in 0..33 {
+        for x in 97..128 {
             self.draw_pixel(x, 20, Brightness::BLACK);
         }
         for y in 0..20 {
-            self.draw_pixel(32, y, Brightness::BLACK);
+            self.draw_pixel(97, y, Brightness::BLACK);
         }
         //
         self.draw_pixel(self.x, self.y, Brightness::BLACK);
@@ -237,6 +304,7 @@ impl<'p> Screen<'p> {
 
     pub fn change_page(&mut self) {
         if self.page {
+            self.clear(Brightness::WHITE);
             self.draw_map();
             self.page = false;
         } else {
@@ -247,9 +315,12 @@ impl<'p> Screen<'p> {
 
     pub fn reset(&mut self) {
         self.steps = 0;
-        self.x = 64;
-        self.y = 40;
+        self.x = 0;
+        self.y = 0;
         self.page = false;
+        self.old_x = 0;
+        self.old_y = 0;
+        self.clear(Brightness::WHITE);
         self.draw_map();
     }
 }

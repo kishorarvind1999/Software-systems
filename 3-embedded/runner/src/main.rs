@@ -99,6 +99,7 @@ fn check_user_input() -> Option<Message> {
     }
 }
 
+//KNOWN BUG: Input coordinates of 10 breaks the deserialization as it is interpreted as newline
 fn update_location() -> Option<Message> {
     print!("Please enter the x coordinate: ");
     let mut x = String::new();
