@@ -8,3 +8,7 @@ tudelft-arm-qemu-runner = { version="0.2" }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features=["fmt"] }
 color-eyre = "0.6.2"
+serde = { version = "1.0.216", features = ["derive"] }
+serde_json = "1.0.133"
+postcard = { version = "1.1.1", features = ["use-std"] }
+heapless = "0.8.0"

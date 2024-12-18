@@ -1,11 +1,16 @@
 use crate::drawing::brightness::Brightness;
-use crate::drawing::font::Character;
+use crate::drawing::font::{Character, LETTERS, NUMBERS};
+use cortex_m_semihosting::hprintln;
 use tudelft_lm3s6965_pac::{GPIO_PORTC, SSI0};
 
 pub struct Screen<'p> {
     ssi: &'p mut SSI0,
     gpio: &'p mut GPIO_PORTC,
     fb: [[u8; (Screen::WIDTH / 2) as usize]; Screen::HEIGHT as usize],
+    pub steps: u32,
+    pub x: u8,
+    pub y: u8,
+    pub page: bool,
 }
 
 impl<'p> Screen<'p> {
@@ -48,6 +53,10 @@ impl<'p> Screen<'p> {
             ssi,
             gpio,
             fb: [[0; (Self::WIDTH / 2) as usize]; Self::HEIGHT as usize],
+            steps: 0,
+            x: 64,
+            y: 40,
+            page: false,
         }
     }
 
@@ -120,6 +129,128 @@ impl<'p> Screen<'p> {
                 self.fb[y][x] = pix;
             }
         }
+    }
+
+    pub fn draw_character(&mut self, x: u8, y: u8, character: Character) {
+        for i in 0..16 {
+            for j in 0..8 {
+                if character[i][j] == true {
+                    self.draw_pixel(j as u8 + x, i as u8 + y, Brightness::BLACK);
+                } else {
+                    self.draw_pixel(j as u8 + x, i as u8 + y, Brightness::WHITE);
+                }
+            }
+        }
+    }
+
+    pub fn draw_character_shaded(&mut self, x: u8, y: u8, character: Character) {
+        for i in 0..16 {
+            for j in 0..8 {
+                if character[i][j] == true {
+                    self.draw_pixel(j as u8 + x, i as u8 + y, Brightness::BLACK);
+                } else {
+                    self.draw_pixel(j as u8 + x, i as u8 + y, Brightness::new(12));
+                }
+            }
+        }
+    }
+
+    pub fn increment_steps(&mut self) {
+        self.steps += 1;
+        self.x += 1;
+        if self.page {
+            self.draw_steps();
+        } else {
+            self.draw_map();
+        }
+    }
+
+    pub fn draw_steps(&mut self) {
+        assert!(self.steps < 100000, "Max steps exceeded");
+        self.clear(Brightness::WHITE);
+        self.page = true;
+
+        //draw 'STEPS' in a fixed position
+        self.draw_character(40, 10, LETTERS[1]);
+        self.draw_character(50, 10, LETTERS[2]);
+        self.draw_character(60, 10, LETTERS[3]);
+        self.draw_character(70, 10, LETTERS[4]);
+        self.draw_character(80, 10, LETTERS[1]);
+
+        let mut count = self.steps;
+        let mut digits = [0; 5];
+        let mut digit_count = 0;
+
+        if count == 0 {
+            self.draw_character(60, 30, NUMBERS[0]);
+        } else {
+            while count > 0 {
+                digits[digit_count] = count % 10;
+                count /= 10;
+                digit_count += 1;
+            }
+            let mut x_pos = 40;
+            match digit_count {
+                1 => x_pos = 60,
+                2 => x_pos = 55,
+                3 => x_pos = 50,
+                4 => x_pos = 45,
+                _ => x_pos = 40,
+            }
+            for i in &mut (0..digit_count).rev() {
+                self.draw_character(x_pos, 30, NUMBERS[digits[i] as usize]);
+                x_pos += 10;
+            }
+        }
+    }
+
+    pub fn change_pos(&mut self, x: u8, y: u8) {
+        self.x = x;
+        self.y = y;
+        self.steps = self.steps + x as u32 + y as u32;
+        self.draw_map();
+    }
+
+    pub fn draw_map(&mut self) {
+        self.page = false;
+        self.clear(Brightness::WHITE);
+        //shading the area
+        for x in 0..33 {
+            for y in 0..20 {
+                self.draw_pixel(x, y, Brightness::new(12));
+            }
+        }
+        //drawing map letters
+        self.draw_character_shaded(2, 2, LETTERS[5]);
+        self.draw_character_shaded(12, 2, LETTERS[0]);
+        self.draw_character_shaded(22, 2, LETTERS[4]);
+        //drawing border
+        for x in 0..33 {
+            self.draw_pixel(x, 20, Brightness::BLACK);
+        }
+        for y in 0..20 {
+            self.draw_pixel(32, y, Brightness::BLACK);
+        }
+        //
+        self.draw_pixel(self.x, self.y, Brightness::BLACK);
+    }
+
+    pub fn change_page(&mut self) {
+        if self.page {
+            self.draw_map();
+            self.page = false;
+        } else {
+            self.draw_steps();
+            self.page = true;
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.steps = 0;
+        self.x = 64;
+        self.y = 40;
+        self.page = false;
+        self.draw_map();
     }
 }
 
