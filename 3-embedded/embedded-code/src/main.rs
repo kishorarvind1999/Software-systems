@@ -51,6 +51,7 @@ fn main() -> ! {
                 Message::UpdateLocation { dx, dy } => screen.change_pos(dx, dy),
                 Message::RecordStep => screen.increment_steps(),
                 Message::ChangePage => screen.change_page(),
+                Message::QuerySteps => writeln!(&mut uart, "{}", screen.steps).unwrap(),
                 Message::ResetState => screen.reset(),
                 Message::Help => {}
                 _ => hprintln!("Invalid message"),

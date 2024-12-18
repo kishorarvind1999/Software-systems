@@ -68,16 +68,13 @@ fn main() -> color_eyre::Result<()> {
             let serialized = serialized.as_slice();
 
             runner.write(serialized).unwrap();
-        }
 
-        // let num_received = runner.stream.read(&mut buffer)?;
-        // let received = &buffer[0..num_received];
-        // if let Some(message) = deserialize_message(received) {
-        //     println!("Received message: {:?}", message);
-        // } else {
-        //     eprintln!("Received corrupted or invalid message");
-        // }
-        // stdout().flush()?;
+            //wait for receiver input
+            match message {
+                Message::QuerySteps => check_receiver(&mut runner),
+                _ => {}
+            }
+        }
     }
 }
 
@@ -92,6 +89,7 @@ fn check_user_input() -> Option<Message> {
         "1" => update_location(),
         "2" => Some(Message::RecordStep),
         "3" => Some(Message::ChangePage),
+        "4" => Some(Message::QuerySteps),
         "5" => Some(Message::ResetState),
         "6" => display_help_message(),
         _ => {
@@ -110,18 +108,38 @@ fn update_location() -> Option<Message> {
     let mut y = String::new();
     stdout().flush().unwrap();
     stdin().read_line(&mut y).unwrap();
+    let x = x.trim().parse().expect("Not a valid number");
+    let y = y.trim().parse().expect("Not a valid number");
+    if x>128 || y>64 {
+        println!("Values out of range\n0<=x<=128, 0<=y<=64");
+        return None
+    }
     Some(Message::UpdateLocation {
-        dx: x.trim().parse().expect("Not a number"),
-        dy: y.trim().parse().expect("Not a number"),
+        dx: x,
+        dy: y,
     })
 }
 
 fn display_help_message() -> Option<Message> {
-    println!("This is a step counter designed using an emulated LM3S6965 \n 1 - Update Location: Change the location of user on the map screen (0<=x<=128, 0<=y<=80)");
+    println!("This is a step counter designed using an emulated LM3S6965 \n 1 - Update Location: Change the location of user on the map screen (0<=x<=128, 0<=y<=64)");
     println!(" 2 - Record Step: Increment the number of steps by 1");
     println!(" 3 - Change View: Toggle between map and step counter");
     println!(" 4 - Query Step: Return the current step count");
     println!(" 5 - Reset State: Reset values and return to initial screen");
     println!(" 6 - Help: will display this message");
     Some(Message::Help)
+}
+
+fn check_receiver(runner: &mut Runner) {
+    println!("Waiting for response from board");
+    let mut buffer = [0u8; 2048];
+    let num_received = runner.stream.read(&mut buffer).unwrap();
+    let received = &buffer[0..num_received];
+    // if let Some(message) = deserialize_message(received) {
+    //     println!("Received message: {:?}", message);
+    // } else {
+    //     eprintln!("Received corrupted or invalid message");
+    // }
+    println!("Current step count: {}", String::from_utf8_lossy(received));
+    stdout().flush().unwrap();
 }
