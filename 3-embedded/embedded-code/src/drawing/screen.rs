@@ -157,7 +157,12 @@ impl<'p> Screen<'p> {
 
     pub fn increment_steps(&mut self) {
         self.steps += 1;
-        self.draw_steps();
+        self.x += 1;
+        if self.page {
+            self.draw_steps();
+        } else {
+            self.draw_map();
+        }
     }
 
     pub fn draw_steps(&mut self) {

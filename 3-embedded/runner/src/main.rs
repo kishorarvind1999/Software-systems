@@ -110,14 +110,11 @@ fn update_location() -> Option<Message> {
     stdin().read_line(&mut y).unwrap();
     let x = x.trim().parse().expect("Not a valid number");
     let y = y.trim().parse().expect("Not a valid number");
-    if x>128 || y>64 {
+    if x > 128 || y > 64 {
         println!("Values out of range\n0<=x<=128, 0<=y<=64");
-        return None
+        return None;
     }
-    Some(Message::UpdateLocation {
-        dx: x,
-        dy: y,
-    })
+    Some(Message::UpdateLocation { dx: x, dy: y })
 }
 
 fn display_help_message() -> Option<Message> {
@@ -127,7 +124,7 @@ fn display_help_message() -> Option<Message> {
     println!(" 4 - Query Step: Return the current step count");
     println!(" 5 - Reset State: Reset values and return to initial screen");
     println!(" 6 - Help: will display this message");
-    Some(Message::Help)
+    None
 }
 
 fn check_receiver(runner: &mut Runner) {
