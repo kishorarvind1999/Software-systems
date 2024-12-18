@@ -207,6 +207,7 @@ impl<'p> Screen<'p> {
     pub fn change_pos(&mut self, x: u8, y: u8) {
         self.x = x;
         self.y = y;
+        self.steps = self.steps + x as u32 + y as u32;
         self.draw_map();
     }
 

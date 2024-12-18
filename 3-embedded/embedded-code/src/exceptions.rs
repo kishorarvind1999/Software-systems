@@ -1,4 +1,5 @@
 use core::arch::asm;
+use core::panic::PanicInfo;
 use cortex_m::interrupt;
 use cortex_m_semihosting::hprintln;
 use rt::{exception, ExceptionFrame};
@@ -34,4 +35,10 @@ fn halt() -> ! {
         // 4. Since no other unsafe operations are performed in this context, this use of `wfi` is sound.
         unsafe { asm!("wfi") }
     }
+}
+
+#[panic_handler]
+fn panic_handler(pi: &PanicInfo) -> ! {
+    hprintln!("{}", pi);
+    halt()
 }
